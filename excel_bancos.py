@@ -2662,6 +2662,9 @@ def _serialize_field_values(field: dict[str, Any], data: Any) -> list[str]:
     if field.get("selection_mode") != SELECTION_MODE_MULTIPLA:
         raw_values = raw_values[:1]
 
+    if key == "cj_layout":
+        return [layout for value in raw_values if (layout := _normalizar_layout_conjunto(value))]
+
     cleaned_values = [normalize_option_text(value) for value in raw_values if clean_text(value)]
     if not cleaned_values:
         return []
@@ -2863,6 +2866,8 @@ def _conjunto_value(fields_by_key: dict[str, dict[str, Any]], data: Any, key: st
 
 def _conjunto_label(fields_by_key: dict[str, dict[str, Any]], data: Any, key: str) -> str:
     values = _conjunto_value(fields_by_key, data, key)
+    if key == "cj_layout":
+        return " / ".join(values)
     field = fields_by_key.get(key)
     if field and _field_supports_not_applicable(field):
         values = [value for value in values if not _is_not_applicable_option(value)]
@@ -2886,8 +2891,11 @@ def _normalizar_fornecedor_conjunto(value: str) -> str:
     return value.strip()
 
 
-def _normalizar_layout_conjunto(value: str) -> str:
-    return " ".join(value.replace(";", ",").split())
+def _normalizar_layout_conjunto(value: Any) -> str:
+    # Layout is free text: the leading digits and hyphen in 2-1 are not an option code.
+    text = clean_text(value)
+    text = re.sub(r"(?<=\d)\s*-\s*(?=\d)", "-", text)
+    return re.sub(r"\s*[,;]\s*", ",", " ".join(text.split()))
 
 
 def _normalizar_especificidades_conjunto(values: list[str]) -> list[str]:
@@ -2974,8 +2982,6 @@ def _build_conjunto_banco_descriptions(fields: list[dict[str, Any]], data: Any) 
         primary_parts.append(fornecedor)
     for key in ("linha", "cj_layout", "tipo_cinto"):
         value = _visible_conjunto_label(key) if _is_visible_in_scope(key, "primaria") else ""
-        if key == "cj_layout":
-            value = _normalizar_layout_conjunto(value)
         if value:
             primary_parts.append(value)
 

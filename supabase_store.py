@@ -894,6 +894,9 @@ def _field_values(fields: list[dict[str, Any]], groups: dict[str, list[str]]) ->
 def _field_codes(fields: list[dict[str, Any]], groups: dict[str, list[str]]) -> dict[str, str]:
     codes: dict[str, str] = {}
     for field in fields:
+        if field["key"] == "cj_layout":
+            codes[field["key"]] = ""
+            continue
         selected = groups.get(field["key"]) or []
         field_codes = [excel_bancos.option_code(value) for value in selected if excel_bancos.option_code(value)]
         codes[field["key"]] = " | ".join(field_codes)

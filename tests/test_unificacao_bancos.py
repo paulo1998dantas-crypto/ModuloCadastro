@@ -66,6 +66,47 @@ class UnificacaoBancosTests(unittest.TestCase):
         )
         self.assertEqual(description["sufixo"], "CJ")
 
+    def test_layout_do_conjunto_preserva_prefixo_numerico_na_descricao_e_no_cadastro(self):
+        data = {
+            "grupo_codigo": ["30"],
+            "pre_fixo": ["8- CJ"],
+            "encosto": ["2- RECLINAVEL"],
+            "fornecedor": ["1- MC"],
+            "linha": ["1- LB"],
+            "tipo_cinto": ["2- 3P"],
+            "tipo_revestimento": ["1- TECIDO"],
+            "cj_acessibilidade": ["3- ELEVITTA"],
+            "cor_do_revestimento": ["1- CAPA LB PADRAO JI"],
+            "tipo_costura": ["1- COSTURA LB"],
+            "cor_da_linha": ["1- COR LINHA LB"],
+            "possui_bom": True,
+        }
+        category = {"key": "bancos", "label": "20 - BANCOS"}
+        for layout, expected_layout in (
+            ("2-1", "2-1"),
+            ("2- 1", "2-1"),
+            ("2 - 1; 3", "2-1,3"),
+            ("1", "1"),
+        ):
+            with self.subTest(layout=layout):
+                payload = supabase_store._description_refresh_payload(
+                    {"id": "registration", "sku": "30200380", "form_values": {**data, "cj_layout": [layout]}},
+                    category,
+                    self.fields,
+                )
+                primary = f"CJ BANCOS REC - MC - LB - {expected_layout} - 3P - TECIDO - ELEVITTA"
+                self.assertEqual(payload["descricao_primaria"], primary)
+                self.assertEqual(
+                    payload["descricao_secundaria"],
+                    primary + " | REVESTIMENTO: CAPA LB PADRAO JI/COSTURA LB/LINHA LB",
+                )
+                self.assertEqual(payload["form_values"]["cj_layout"], [expected_layout])
+                self.assertEqual(payload["field_values"]["cj_layout"], expected_layout)
+                self.assertEqual(payload["field_codes"]["cj_layout"], "")
+                self.assertEqual(payload["field_codes"]["tipo_cinto"], "2")
+                self.assertEqual(payload["sku"], "30200380")
+                self.assertTrue(payload["form_values"]["possui_bom"])
+
     def test_acessibilidade_e_compartilhada_entre_insumo_e_conjunto(self):
         conjunto = excel_bancos._visible_field_keys(
             self.fields,
