@@ -907,6 +907,15 @@ def _search_text(*parts: Any) -> str:
     return excel_bancos.normalize_label(" ".join(clean_text(part) for part in parts if clean_text(part)))
 
 
+def _catalog_search_filter(term: str, sku_column: str) -> tuple[str, str]:
+    text_filter = f"ilike.*{term}*"
+    if term.isascii() and term.isdecimal():
+        # Older records can have the description, but not the SKU, in search_text.
+        # Keep the text match too so existing searches with numeric terms still work.
+        return ("or", f"({sku_column}.eq.{term},search_text.{text_filter})")
+    return ("search_text", text_filter)
+
+
 def _is_missing_bom_code(value: Any) -> bool:
     text = clean_text(value)
     normalized = excel_bancos.normalize_label(text)
@@ -2377,7 +2386,7 @@ def list_registrations(
         params.append(("ativo", "is.true"))
     term = _search_text(query)
     if term:
-        params.append(("search_text", f"ilike.*{term}*"))
+        params.append(_catalog_search_filter(term, "sku"))
     selected_group = excel_bancos._pn_group_code(group_code)
     if selected_group:
         params.append(("sku", f"like.{selected_group}%"))
@@ -3521,7 +3530,7 @@ def list_boms(
         params.append(("parent_category_key", f"eq.{clean_text(category_key)}"))
     parent_term = _search_text(parent_query)
     if parent_term:
-        params.append(("search_text", f"ilike.*{parent_term}*"))
+        params.append(_catalog_search_filter(parent_term, "parent_sku"))
     if bom_ids_filter:
         headers = _request_all_in(BOM_HEADERS_TABLE, params, "id", bom_ids_filter)
         headers.sort(key=lambda row: clean_text(row.get("parent_sku")))
