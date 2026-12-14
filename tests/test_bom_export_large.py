@@ -50,9 +50,12 @@ class LargeBomExportTests(unittest.TestCase):
             wb = load_workbook(output, data_only=True, read_only=True)
             try:
                 rows = list(wb['BOM'].values)
+                structures = list(wb['Estruturas'].values)
             finally:
                 wb.close()
         self.assertEqual(len(rows) - 1, 1334 * 8)
+        self.assertEqual(len(structures)-1, 1334)
+        self.assertEqual(structures[-1][1], '30201334')
         self.assertEqual(rows[-1][1], '30201334')
         self.assertEqual(rows[-1][-1], 8)
         self.assertNotIn('30201335', {row[1] for row in rows[1:]})
@@ -64,6 +67,20 @@ class LargeBomExportTests(unittest.TestCase):
         self.assertEqual(len(rows), 1335)
         self.assertEqual(sum(len(row['components']) for row in rows), 1335 * 8)
         self.assertEqual(rows[-1]['parent_sku'], '30201335')
+
+    def test_unlimited_listing_reads_past_first_batch_and_keeps_inactive_filter(self):
+        for row in self.catalog:
+            if '30200001' <= row['sku'] <= '30200018':
+                row['ativo'] = False
+        with patch.object(store, '_request', side_effect=self.request):
+            rows = store.list_boms(limit=None)
+            all_rows = store.list_boms(limit=None, include_inactive=True)
+        self.assertEqual(len(rows), 1335 - 19)
+        self.assertEqual(rows[0]['parent_sku'], '30200019')
+        self.assertEqual(rows[-1]['parent_sku'], '30201334')
+        self.assertEqual(len(all_rows), 1335)
+        self.assertTrue(any(table == store.BOM_HEADERS_TABLE and q.get('offset') == '1000'
+                            for table, q in self.requests))
 
 
 if __name__ == '__main__':

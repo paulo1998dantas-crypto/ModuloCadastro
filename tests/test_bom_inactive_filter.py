@@ -106,7 +106,7 @@ class BomInactiveFilterTests(unittest.TestCase):
                 parent_query="",
                 component_query="",
                 include_inactive=True,
-                limit=5000,
+            limit=None,
             )
             workbook = load_workbook(output, data_only=True)
             try:

@@ -2533,6 +2533,7 @@ async def bom_page(
     mostrar_inativos: str = "",
     sucesso: str = "",
     erro: str = "",
+    pagina: int = 1,
 ):
     if not _supabase_mode():
         return RedirectResponse(url="/cadastro/bancos", status_code=303)
@@ -2543,11 +2544,16 @@ async def bom_page(
         parent_query=item_pai,
         component_query=item_filho,
         include_inactive=include_inactive,
-        limit=1000,
+        limit=None,
     )
     review_count = sum(1 for item in items if item.get("needs_review"))
     if revisao:
         items = [item for item in items if item.get("needs_review")]
+    page_size = 100
+    total = len(items)
+    pages = max(1, (total + page_size - 1) // page_size)
+    page = min(max(1, pagina), pages)
+    start = (page - 1) * page_size
     return templates.TemplateResponse(
         request=request,
         name="bom.html",
@@ -2555,7 +2561,14 @@ async def bom_page(
             "request": request,
             "categories": excel_bancos.list_categories(),
             "selected_category": selected_category,
-            "items": items,
+            "items": items[start:start + page_size],
+            "bom_total": total,
+            "bom_start": start + 1 if total else 0,
+            "bom_end": min(start + page_size, total),
+            "bom_page": page,
+            "bom_pages": pages,
+            "bom_previous": request.url.include_query_params(pagina=page - 1) if page > 1 else None,
+            "bom_next": request.url.include_query_params(pagina=page + 1) if page < pages else None,
             "item_pai": item_pai,
             "item_filho": item_filho,
             "revisao": revisao,
@@ -2707,6 +2720,7 @@ async def bom_exportar(
     item_pai: str = "",
     item_filho: str = "",
     mostrar_inativos: str = "",
+    revisao: str = "",
 ):
     if not _supabase_mode():
         raise HTTPException(status_code=400, detail="Exportacao de B.O.M. disponivel apenas no modo Supabase.")
@@ -2716,6 +2730,7 @@ async def bom_exportar(
         parent_query=item_pai,
         component_query=item_filho,
         include_inactive=excel_bancos.clean_text(mostrar_inativos) == "1",
+        review_only=bool(revisao),
     )
     return FileResponse(
         output,

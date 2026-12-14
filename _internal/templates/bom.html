@@ -120,8 +120,15 @@
         </section>
 
         <section class="border border-slate-300 bg-white shadow-sm">
-            <div class="border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs font-black uppercase text-slate-600">
-                {{ items|length }} B.O.M.(s) exibida(s)
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs font-black text-slate-600">
+                <span>{{ bom_total }} B.O.M.(s) encontrada(s){% if bom_total %} · exibindo {{ bom_start }}–{{ bom_end }}{% endif %}</span>
+                {% if bom_pages > 1 %}
+                <nav aria-label="Páginas da lista de B.O.M." class="flex flex-wrap items-center gap-3">
+                    {% if bom_previous %}<a rel="prev" class="text-blue-700 underline" href="{{ bom_previous }}">Anterior</a>{% endif %}
+                    <span>Página {{ bom_page }} de {{ bom_pages }}</span>
+                    {% if bom_next %}<a rel="next" class="text-blue-700 underline" href="{{ bom_next }}">Próxima</a>{% endif %}
+                </nav>
+                {% endif %}
             </div>
             <div class="max-h-[72vh] overflow-auto">
                 <table class="min-w-full border-collapse text-left text-xs">

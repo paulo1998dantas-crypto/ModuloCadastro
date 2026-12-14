@@ -1,6 +1,7 @@
 import os
 import unittest
 from unittest.mock import patch
+from starlette.datastructures import URL
 
 import main
 
@@ -46,6 +47,23 @@ class BomCreationRouteTests(unittest.IsolatedAsyncioTestCase):
                 return_value={"key": "bancos", "label": "20 - BANCOS"},
             ),
         )
+
+    async def test_bom_listing_paginates_after_applying_review_filter(self):
+        request = _FakeRequest()
+        request.url = URL('https://cadastro.example/bom?revisao=1&item_pai=302&pagina=2')
+        rows = [{'id':i, 'needs_review':i % 2 == 0} for i in range(1373)]
+        patches = self._common_patches()
+        with patches[1], patches[2], patches[3], patches[4], \
+             patch.object(main.supabase_store, 'list_boms', return_value=rows) as fetch, \
+             patch.object(main.templates, 'TemplateResponse', side_effect=lambda **kwargs:kwargs['context']):
+            context = await main.bom_page(request, revisao='1', item_pai='302', pagina=2)
+        self.assertIsNone(fetch.call_args.kwargs['limit'])
+        self.assertEqual(context['bom_total'],687)
+        self.assertEqual(context['items'][0]['id'],200)
+        self.assertEqual(context['items'][-1]['id'],398)
+        self.assertIn('revisao=1',str(context['bom_next']))
+        self.assertIn('item_pai=302',str(context['bom_next']))
+        self.assertIn('pagina=3',str(context['bom_next']))
 
     async def test_get_opens_direct_creation_for_registered_item_without_bom(self):
         patches = self._common_patches()

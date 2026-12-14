@@ -3504,8 +3504,9 @@ def list_boms(
     parent_query: str = "",
     component_query: str = "",
     include_inactive: bool = False,
-    limit: int = 500,
+    limit: int | None = 500,
 ) -> list[dict[str, Any]]:
+    header_limit = None if limit is None else max(1, min(limit, 5000))
     bom_ids_filter: list[str] = []
     component_term = _search_text(component_query)
     if component_term:
@@ -3524,7 +3525,7 @@ def list_boms(
 
     params: list[tuple[str, str]] = [
         ("select", "*"),
-        ("order", "parent_sku.asc"),
+        ("order", "parent_sku.asc,id.asc"),
     ]
     if clean_text(category_key):
         params.append(("parent_category_key", f"eq.{clean_text(category_key)}"))
@@ -3533,10 +3534,11 @@ def list_boms(
         params.append(_catalog_search_filter(parent_term, "parent_sku"))
     if bom_ids_filter:
         headers = _request_all_in(BOM_HEADERS_TABLE, params, "id", bom_ids_filter)
-        headers.sort(key=lambda row: clean_text(row.get("parent_sku")))
-        headers = headers[:max(1, min(limit, 5000))]
+        headers.sort(key=lambda row: (clean_text(row.get("parent_sku")), str(row.get("id", ""))))
+        if header_limit is not None:
+            headers = headers[:header_limit]
     else:
-        headers = _request_all(BOM_HEADERS_TABLE, params, limit=max(1, min(limit, 5000)))
+        headers = _request_all(BOM_HEADERS_TABLE, params, limit=header_limit)
     bom_ids = [clean_text(row.get("id")) for row in headers if row.get("id")]
     components_by_bom: dict[str, list[dict[str, Any]]] = {bom_id: [] for bom_id in bom_ids}
     if bom_ids:
@@ -4187,14 +4189,17 @@ def export_boms(
     parent_query: str = "",
     component_query: str = "",
     include_inactive: bool = False,
+    review_only: bool = False,
 ) -> Path:
     rows = list_boms(
         category_key=category_key,
         parent_query=parent_query,
         component_query=component_query,
         include_inactive=include_inactive,
-        limit=5000,
+        limit=None,
     )
+    if review_only:
+        rows = [bom for bom in rows if bom.get("needs_review")]
     EXPORT_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     output = EXPORT_DIR / f"bom_{stamp}.xlsx"
@@ -4202,6 +4207,8 @@ def export_boms(
     wb = Workbook()
     ws = wb.active
     ws.title = "BOM"
+    overview = wb.create_sheet("Estruturas")
+    overview.append(["categoria", "codigo_estrutura", "item_pai", "descricao", "status", "componentes"])
     headers = [
         "categoria",
         "item_codigo",
@@ -4214,6 +4221,12 @@ def export_boms(
     ]
     ws.append(headers)
     for bom in rows:
+        overview.append([
+            bom.get("parent_category_label"), bom.get("parent_sku"),
+            bom.get("display_parent_sku") or _display_bom_code(bom.get("parent_sku")),
+            bom.get("parent_descricao"), bom.get("parent_status"),
+            len(bom.get("components") or []),
+        ])
         for component in bom.get("components") or []:
             quantity = component.get("quantidade")
             try:
@@ -4242,6 +4255,13 @@ def export_boms(
         for cell in row_cells:
             cell.alignment = Alignment(vertical="top", wrap_text=True)
     ws.freeze_panes = "A2"
+    for cell in overview[1]:
+        cell.font = Font(bold=True)
+        cell.fill = PatternFill("solid", fgColor="E2E8F0")
+    for column, width in {"A": 26, "B": 25, "C": 16, "D": 72, "E": 16, "F": 16}.items():
+        overview.column_dimensions[column].width = width
+    overview.freeze_panes = "A2"
+    overview.auto_filter.ref = overview.dimensions
     wb.save(output)
     wb.close()
     return output
